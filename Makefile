@@ -1,7 +1,7 @@
 PY ?= python3
 PK = $(PY) -m pilotkit
 
-.PHONY: help demo test redteam eval pilot gate site all clean
+.PHONY: help serve demo test redteam eval pilot gate site all clean
 
 help:
 	@echo "make demo     ask the same questions as five different employees"
@@ -10,6 +10,7 @@ help:
 	@echo "make eval     answer quality + refusal accuracy"
 	@echo "make pilot    replay the two-week pilot and print the readout"
 	@echo "make gate     everything CI enforces (fails on any leak or missed target)"
+	@echo "make serve    run the HTTP service locally with a stand-in identity provider"
 	@echo "make site     rebuild the interactive demo at site/index.html"
 
 demo:
@@ -34,6 +35,9 @@ gate:
 	$(PY) -m unittest discover -s tests -t .
 	$(PK) redteam --gate
 	$(PK) eval --gate
+
+serve:
+	$(PK) serve --dev
 
 site:
 	$(PK) build-site
