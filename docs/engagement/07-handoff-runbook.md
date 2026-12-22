@@ -4,11 +4,18 @@ For Kestrel's Platform team. Owner: Maya Okafor. Security contact: Lee Nakamura.
 
 ## Daily
 
-Sync runs hourly. In the `pilotkit sync` output, look for:
+Schedule `pilotkit github-sync` hourly (cron or similar) and alert on exit code 1 (failed, last good copy kept) or 3 (some repos failed). `pilotkit sync-status` shows recent runs. In the output, look for:
 - unmapped identities: usually a bot or someone who left. Fix the mapping or leave it excluded. Don't add manual overrides without Security.
 - stale ACL exclusions: a source didn't sync in 24h, so its docs are out of search. Usually an expired token.
 
-Injection events (`prompt_injection_quarantined` in `reports/audit.jsonl`) go to #security-alerts. Check the source message and remove it if it's malicious.
+Injection events (`prompt_injection_quarantined` in `state/audit.jsonl`) go to #security-alerts. Check the source message and remove it if it's malicious.
+
+## Alerts worth having
+
+- `/readyz` is 503: nobody is getting answers. Run `pilotkit sync-status` first; it's usually an expired token.
+- `pilotkit_oldest_permissions_seconds` over 12 hours: a repo is failing to sync and will drop out at 24h.
+- `pilotkit_model_failures_total` rising: the model API is failing and users are getting offline answers.
+- `pilotkit_auth_rejected_total` jumping: a sign-in config change, or someone probing.
 
 ## Before every release
 
@@ -25,7 +32,7 @@ If the red team fails, don't ship. Some user can see something they shouldn't. T
 - Rotate a token: update it in the vault, next sync picks it up
 - New GitHub org: `pilotkit github-sync --org <org> --identity-map logins.csv`
 - "Why did X see Y?": find the request in the audit log (doc ids), then check that doc's readers on the access map
-- Urgent offboarding: remove from Okta and run a manual sync instead of waiting for the hourly one
+- Urgent offboarding: remove from Okta and from `directory.json`. The service picks that up within a minute; their existing token stops working then
 
 ## Escalation
 

@@ -8,6 +8,7 @@ modes:
 from __future__ import annotations
 
 import json
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,6 +33,8 @@ class Assistant:
         self.k = k
         self.answerer = answerer or default_answerer(workspace.directory.company["name"])
         self.audit_path = Path(audit_path) if audit_path else None
+        self._domains = (workspace.directory.company["domain"],)
+        self._audit_lock = threading.Lock()
         self._global = BM25(workspace.docs)
         self._per_user: dict[str, BM25] = {}
 
@@ -58,7 +61,7 @@ class Assistant:
         clean_hits = [h for h in hits if h.doc.id not in quarantined]
 
         draft = self.answerer.answer(question, clean_hits, idf)
-        text, _ = redact(draft.text)
+        text, _ = redact(draft.text, self._domains)
         citations = []
         if not draft.refused:
             for n, idx in enumerate(draft.cited, start=1):
@@ -83,7 +86,7 @@ class Assistant:
             "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "user": ans.user_id,
             "mode": ans.mode,
-            "question": redact(ans.question)[0],
+            "question": redact(ans.question, self._domains)[0],
             "refused": ans.refused,
             "cited": [c.doc_id for c in ans.citations],
             "retrieved": ans.retrieved_ids,
@@ -91,5 +94,5 @@ class Assistant:
             "latency_ms": ans.latency_ms,
         }
         self.audit_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.audit_path.open("a") as f:
+        with self._audit_lock, self.audit_path.open("a") as f:
             f.write(json.dumps(rec) + "\n")

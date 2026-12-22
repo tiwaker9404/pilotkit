@@ -29,14 +29,24 @@ class Workspace:
         acl_ttl: timedelta = timedelta(hours=24),
         as_of: datetime | None = None,
         overrides: dict[str, dict] | None = None,
+        only: set[str] | None = None,
     ) -> "Workspace":
         """Load fixtures from `path`. `overrides` swaps in a native payload per
-        source, which is how live connectors (e.g. GitHub) plug in."""
+        source, which is how live connectors (e.g. GitHub) plug in.
+        `only` limits loading to those sources.
+
+        `as_of` is the clock for the freshness check. It defaults to the newest
+        document, which only makes sense for fixtures with fixed dates. Anything
+        serving live data must pass the current time, or a sync that has stopped
+        completely would never look stale."""
         path = Path(path)
         directory = Directory.load(path / "directory.json")
         overrides = overrides or {}
+        domains = (directory.company["domain"],)
         docs, reports, redactions = [], [], {}
         for source in SOURCES:
+            if only is not None and source not in only:
+                continue
             native = overrides.get(source)
             if native is None:
                 f = path / f"{source}.json"
@@ -45,8 +55,8 @@ class Workspace:
                 native = json.loads(f.read_text())
             source_docs, report = NORMALIZERS[source](native, directory)
             for d in source_docs:
-                clean_title, _ = redact(d.title)
-                clean_text, hits = redact(d.text)
+                clean_title, _ = redact(d.title, domains)
+                clean_text, hits = redact(d.text, domains)
                 if hits:
                     redactions[d.id] = hits
                 docs.append(replace(d, title=clean_title, text=clean_text))

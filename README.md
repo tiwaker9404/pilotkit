@@ -23,7 +23,7 @@ Pilot replay (8 people, 10 days): 158 questions, 95% answered, ~17 min/day saved
 
 ## Running it
 
-Python 3.10+, no dependencies, no API key needed.
+Python 3.10+. The demo, evals and red team need no dependencies and no API key.
 
 ```bash
 python -m pilotkit ask --as rosa "What happened in the Brightwave security incident?"   # security eng, gets an answer
@@ -37,6 +37,44 @@ make gate      # what CI runs, fails on any leak
 ```
 
 With `ANTHROPIC_API_KEY` set it answers with Claude instead of the offline sentence-picker. Retrieval and permissions don't change.
+
+## Run it as a service
+
+```bash
+pip install ".[server]"
+python -m pilotkit serve --dev          # terminal 1: 127.0.0.1:8080, stand-in identity provider
+
+TOKEN=$(python -m pilotkit dev-token --as rosa)      # terminal 2
+curl localhost:8080/ask -H "Authorization: Bearer $TOKEN" \
+  -d '{"question": "What happened in the Brightwave security incident?"}'
+```
+
+Swap in a token for `dev` and the same question is refused. With a real identity provider, replace `--dev` with `--issuer https://... --audience <client id>`. The user is taken from the signed token and matched to the directory by verified email, never from the request.
+
+`/readyz` turns 503 when no source has fresh permissions, and `/metrics` has counts without names or questions.
+
+## Sync a real GitHub org
+
+```bash
+export GITHUB_TOKEN=...   # fine-grained, read-only: metadata, contents, members
+python -m pilotkit github-sync --org acme --identity-map logins.csv
+python -m pilotkit serve --store state/pilotkit.db --issuer ... --audience ...
+```
+
+No org? `--repo you/name` (repeatable) works with public and personal repos. The workspace's `directory.json` decides who exists.
+
+What it does when GitHub misbehaves, each covered by a test in `tests/test_sync_failures.py`:
+
+| What happens | Result |
+|---|---|
+| Rate limit, 5xx, dropped connection | Retry, waiting as long as GitHub asks (up to a minute) |
+| Still failing after retries | Keep that repo's last good copy until its permissions are 24h old, then drop it |
+| Access removed (403/404) | Drop the repo and its stored text now |
+| Repo went private during an outage | Never reuse the old, wider permissions |
+| Permissions can't be read | Don't download the content at all |
+| Syncing stops completely | After 24h the service stops answering |
+
+A partly failed sync exits with code 3 so a scheduler can alert on it. Unchanged files aren't downloaded again.
 
 ## How it works
 
@@ -63,6 +101,9 @@ Some things I cared about:
 
 ```
 pilotkit/connectors/   github (fixtures + live API), slack, linear, notion
+pilotkit/server.py     HTTP API, health checks, metrics
+pilotkit/auth.py       identity provider tokens -> directory users
+pilotkit/store.py      last good sync, in SQLite
 pilotkit/assistant.py  filter modes, injection guard, audit log
 pilotkit/answer.py     offline answerer + Claude answerer
 pilotkit/evals.py      red team, quality eval, pilot replay
@@ -72,10 +113,12 @@ docs/engagement/       discovery through handoff
 site/                  demo page (built by CI)
 ```
 
-The GitHub connector works against a real org (`pilotkit github-sync --org <org> --identity-map logins.csv` with a read-only `GITHUB_TOKEN`). Slack, Linear and Notion run on fixtures for now.
+Only the GitHub connector has a live mode. Slack, Linear and Notion run on fixtures for now. I have run the live sync on my own repos, and org mode only against a local stand-in for GitHub's API.
 
-## Not production-ready
+## What's still missing
 
-This is pilot-grade. Missing for a real deployment: SSO (the CLI trusts `--as`), live Slack/Linear/Notion fetching, a persistent incremental index, a Slack bot or web UI, proper monitoring, and a much bigger golden set. The 100% scores are on 32 questions I wrote over 35 docs, so expect them to drop on real data.
+This is pilot-grade and no real company has used it. Before a real rollout it would need live Slack, Linear and Notion fetching, the directory synced from the identity provider (it's a JSON file today), a Slack bot or web UI with a login flow, per-user rate limits, and a much bigger golden set. The 100% scores are on 32 questions I wrote over 35 docs, so expect them to drop on real data.
+
+Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 MIT

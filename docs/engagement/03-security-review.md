@@ -18,7 +18,11 @@ Answers for Lee's vendor questionnaire.
 | Linear | public team: all members. private team: team members | test_permissions.py |
 | Notion | workspace page: members, not guests. restricted: whoever it's shared with | test_permissions.py |
 
-All sources fail closed: unknown visibility type, unmapped identity, or ACLs older than 24h all mean the doc is excluded.
+All sources fail closed: unknown visibility type, unmapped identity, or ACLs older than 24h all mean the doc is excluded. The same goes for a repo whose permissions can't be read during a sync (`tests/test_sync_failures.py`).
+
+## Sign-in
+
+The service accepts only signed ID tokens from the configured identity provider: RS256 or ES256, matching issuer and audience, not expired, verified email that exists in the directory. Expired, tampered, unsigned, wrong-issuer and wrong-audience tokens are tested in `tests/test_server.py`, and the full red team also runs through the HTTP service with real tokens. If the audit record can't be written, no answer is returned.
 
 ## Threats
 
@@ -35,4 +39,4 @@ Every restricted doc has planted strings (tracker ids like `CNRY-SEC-7731` and s
 
 ## Data
 
-Docs and ACLs stay in Kestrel's environment. In Claude mode, retrieved snippets go to the model API per request, so Lee needs to sign off on retention/training terms first. Offline mode sends nothing out. Audit logs kept 90 days by default.
+Docs and ACLs stay in Kestrel's environment. Synced content is redacted before it is saved to the local store, and text from removed repos is overwritten. In Claude mode, retrieved snippets go to the model API per request, so Lee needs to sign off on retention/training terms first. Offline mode sends nothing out. Audit logs kept 90 days by default.
